@@ -1,31 +1,30 @@
-var store = {
-    state: {
+import { reactive } from 'vue'
+
+const store = {
+    state: reactive({
         student: {
-            id: '',
-            name: '',
-            isLogin: false,
-            logined: false
+            id: localStorage.getItem('id') || '',
+            name: localStorage.getItem('name') || '',
+            isLogin: localStorage.getItem('isLogin') === 'true',
+            logined: Boolean(localStorage.getItem('id'))
         },
-    },
+    }),
     setLogin(val) {
-        //console.log(`store set user ${val.id} login`)
         this.state.student.id = val.id
         this.state.student.name = val.name
         this.state.student.isLogin = true
+        this.state.student.logined = true
 
-        //set localStorage
         localStorage.setItem('id', val.id)
         localStorage.setItem('name', val.name)
         localStorage.setItem('isLogin', 'true')
     },
     setLogOut() {
-        this.state.student.id = ''
+        // 签退后保留学号，仍可查询个人记录。
         this.state.student.name = ''
         this.state.student.isLogin = false
 
-        //remove localStorage name item
         localStorage.removeItem('name')
-            //set localStorage logout
         localStorage.setItem('isLogin', 'false')
     },
 }

@@ -1,11 +1,21 @@
-import Vue from 'vue';
-import Vuetify from 'vuetify/lib';
-import '@mdi/font/css/materialdesignicons.css'
+import 'vuetify/styles'
+import { createVuetify } from 'vuetify'
+import { aliases, mdi } from 'vuetify/iconsets/mdi-svg'
 
-Vue.use(Vuetify);
-
-export default new Vuetify({
+export default createVuetify({
+    defaults: {
+        VTextField: { variant: 'underlined' },
+        VSelect: { variant: 'underlined' },
+    },
     icons: {
-        iconfont: 'mdi', // 'mdi' || 'mdiSvg' || 'md' || 'fa' || 'fa4' || 'faSvg'
-    }
-});
+        defaultSet: 'mdi',
+        aliases,
+        sets: { mdi },
+    },
+    theme: {
+        themes: {
+            light: { colors: { primary: '#1976D2' } },
+            dark: { colors: { primary: '#2196F3' } },
+        },
+    },
+})
