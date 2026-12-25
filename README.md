@@ -2,7 +2,7 @@
 
 ## Project setup
 ```
-npm install
+npm ci
 ```
 
 ### Compiles and hot-reloads for development
@@ -15,11 +15,15 @@ npm run serve
 npm run build
 ```
 
-### Lints and fixes files
+### Lints files
 ```
 npm run lint
 ```
 
-### Customize configuration
-See [Configuration Reference](https://cli.vuejs.org/config/).
+### Development configuration
+Use Node.js 22.13+ and Vite. The dev server listens on port 8087.
+Set `DEV_PROXY_TARGET` in `.env.local` to override the default API target
+(`http://localhost:8088`).
 
+### Browser tests
+Run `npm test` with Edge on Windows or install Chromium with `npx playwright install chromium` on other platforms. Playwright uses port 5197 and mocks all attendance API requests.
