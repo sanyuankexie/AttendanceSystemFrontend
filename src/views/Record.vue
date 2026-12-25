@@ -6,10 +6,10 @@
         <v-card-subtitle>为了简约，时长低于0.05不展示</v-card-subtitle>
         <v-row align="center" class="term">
           <v-col class="d-flex">
-            <v-select v-model="term.value" :items="term.items" item-text="label" item-value="value" label="学期"></v-select>
+            <v-select v-model="term" :items="terms" :disabled="loading" @update:model-value="loadRecords" item-title="label" item-value="value" label="学期"></v-select>
           </v-col>
         </v-row>
-        <v-simple-table fixed-header>
+        <v-table fixed-header>
           <template #default>
             <thead>
               <tr>
@@ -25,7 +25,7 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(item,index) in tableData" :key="index">
+              <tr v-for="item in tableData" :key="item.id">
                 <td>{{item.userId}}</td>
                 <td>{{item.userName}}</td>
                 <td>{{item.userDept}}</td>
@@ -34,115 +34,69 @@
                 <td>{{item.end}}</td>
                 <td>{{item.accumulatedTime}}</td>
                 <td>{{item.status}}</td>
-                <td v-if="item.status === '被迫下线'">
-                  <v-btn small @click = "toAppeal(item.id)">申诉</v-btn>
+                <td>
+                  <v-btn v-if="item.canAppeal ?? (!term && item.status === '被迫下线')" size="small" @click="router.push({ name: 'Appeal', params: { id: item.id } })">申诉</v-btn>
                 </td>
               </tr>
             </tbody>
           </template>
-        </v-simple-table>
+        </v-table>
       </v-container>
     </v-card>
   </div>
 </template>
 
-<script>
-import store from "@/store/store.js";
-import router from "../router";
-export default {
-  data() {
-    return {
-      tableData: [],
-      term: {
-        value: "",
-        items: []
-      }
-    };
-  },
-  mounted() {
-    let userId = store.state.userId || localStorage.getItem('id');
-    if (userId === "" || userId === null) {
-      alert("宁还没有签到");
-      this.$router.replace({ path: '/' });
-    } else {
-      this.$http
-        .get(`/api/record/${userId}`)
-        .then((res) => {
-          if (res.data.code === 0) {
-            for (let i = 0; i < res.data.data.length; ++i) {
-              let self = res.data.data[i];
-              if (self.accumulatedTime <= 0.05) {
-                res.data.data.splice(i, 1)
-                i--;
-              }
-            }
-            this.tableData = res.data.data;
-            console.log(this.tableData)
-          } else {
-            alert(res.data.msg);
-          }
-        })
-        .catch((err) => {
-          alert(err);
-        });
+<script setup>
+import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import http from '@/http'
+import store from '@/store/store'
 
-      this.$http.get(`/api/record/term/${userId}`).then(({ data }) => {
-        if (data.code == 0) {
-          let items = data.data.map(v => {
-            console.log(v);
-            let t = v.split("_");
-            let lable = `${t[0]}-${t[1]}${t[2] == 1 ? "上学期" : "下学期"}`
-            return { label: lable, value: v };
-          })
-          this.term.items = items;
-          this.term.value = items[0].value;
-        } else {
-          alert(data.msg);
-        }
-      }).catch((err) => {
-        alert(err);
-      });
-    }
-  }, watch: {
+const router = useRouter()
+const userId = store.state.student.id || localStorage.getItem('id')
+const tableData = ref([])
+const term = ref('')
+const terms = ref([{ label: '当前学期', value: '' }])
+const loading = ref(false)
 
-    'term.value'(nv, ov) {
-      let userId = store.state.userId || localStorage.getItem('id');
-      if (ov == "");
-      else {
-        console.log({ nv, ov });
-        this.$http
-          .get(`/api/record/${userId}/${nv}`)
-          .then((res) => {
-            if (res.data.code === 0) {
-              for (let i = 0; i < res.data.data.length; ++i) {
-                let self = res.data.data[i];
-                if (self.accumulatedTime <= 0.05) {
-                  res.data.data.splice(i, 1)
-                  i--;
-                }
-              }
-              this.tableData = res.data.data;
-              console.log(this.tableData)
-            } else {
-              alert(res.data.msg);
-            }
-          })
-          .catch((err) => {
-            alert(err);
-          });
-
-      }
+async function loadTerms() {
+  try {
+    const { data } = await http.get('/api/record/term/' + encodeURIComponent(userId))
+    if (data.code !== 0) return alert(data.msg)
+    for (const value of data.data) {
+      const [start, end, half] = value.split('_')
+      terms.value.push({ label: start + '-' + end + (half === '1' ? '上学期' : '下学期'), value })
     }
-  },
-  methods: {
-    toAppeal(recordId) {
-      router.push({
-        name: 'Appeal',
-        params: { id: recordId }
-      })
-    }
+  } catch (error) {
+    alert(error.message)
   }
-};
+}
+
+async function loadRecords(value) {
+  loading.value = true
+  tableData.value = []
+  try {
+    const suffix = value ? '/' + encodeURIComponent(value) : ''
+    const { data } = await http.get('/api/record/' + encodeURIComponent(userId) + suffix)
+    if (data.code !== 0) return alert(data.msg)
+    // 被迫下线的记录可能没有累计时长，仍需保留申诉入口。
+    tableData.value = data.data.filter(row => row.status === '被迫下线' || Number(row.accumulatedTime) > 0.05)
+  } catch (error) {
+    alert(error.message)
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(() => {
+  if (!userId) {
+    alert('宁还没有签到')
+    router.replace('/')
+    return
+  }
+  loadTerms()
+  loadRecords()
+})
 </script>
 
 <style scoped>
