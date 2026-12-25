@@ -13,13 +13,8 @@
   </v-container>
 </template>
 
-<script>
-import store from "@/store/store.js";
-export default {
-  data() {
-    return {
-      student: store.state.student
-    };
-  }
-};
+<script setup>
+import store from '@/store/store'
+
+const student = store.state.student
 </script>

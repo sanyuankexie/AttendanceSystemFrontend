@@ -1,17 +1,17 @@
 <template>
   <div>
     <div class="charts container">
-      <div id="main" style="width: 100%;height:400px;"></div>
+      <div id="main" ref="chartElement" style="width: 100%;height:400px;"></div>
     </div>
     <v-container>
       <v-row>
         <v-col cols="12">
           <v-data-table
-              :headers="rankList.headers"
-              :items="rankList.items"
-              item-key="userid"
+              :headers="headers"
+              :items="items"
+              item-value="userId"
               hide-default-footer
-              mobile-breakpoint="0"
+              :mobile="false"
           ></v-data-table>
         </v-col>
       </v-row>
@@ -19,178 +19,91 @@
   </div>
 </template>
 
-<script>
-// 按需引入 引入 ECharts 主模块
-var echarts = require('echarts/lib/echarts')
-// 引入柱状图
-require('echarts/lib/chart/bar')
-// 引入提示框和标题组件
-require('echarts/lib/component/tooltip')
-require('echarts/lib/component/title')
-export default {
-  data() {
-    return {
-      chart: null,
-      userName: [],
-      signTime: [],
-      rankList: {
-        headers: [
-          {
-            text: '学号',
-            align: 'center',
-            sortable: false,
-            value: 'userId'
-          },
-          {
-            text: '姓名',
-            align: 'center',
-            sortable: false,
-            value: 'userName',
-            class: 'data-table-td-mw100'
-          },
-          {
-            text: '部门',
-            align: 'center',
-            sortable: false,
-            value: 'userDept',
-            class: 'data-table-td-mw100'
-          },
-          {
-            text: '地点',
-            align: 'center',
-            sortable: false,
-            value: 'userLocation'
-          },
-          {
-            text: '总时长',
-            align: 'center',
-            sortable: false,
-            value: 'totalTime'
-          },
-          {
-            text: '排名',
-            align: 'center',
-            sortable: false,
-            value: 'index'
-          }
-        ],
-        items: []
-      }
-    }
-  },
-  mounted() {
-    this.initCharts();
-  },
-  destroyed(){
-    window.removeEventListener('resize',this.chartResize);
-  },
-  beforeMount() {
+<script setup>
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import * as echarts from 'echarts/core'
+import { BarChart } from 'echarts/charts'
+import { GridComponent, TooltipComponent, TitleComponent, ToolboxComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+import http from '@/http'
 
-    //get rankList
-    this.$http
-        .get('/api/record/topFive')
-        .then(res => {
-          this.rankList.items = res.data.data
-          this.rankList.items.forEach((item, index) => {
-            item.index = index + 1
-            this.userName.push(item.userName)
-            this.signTime.push(item.totalTime)
-          })
-          this.chart.setOption(
-              {
-                xAxis: {
-                  data: this.userName
-                },
-                series: [{
-                  // 根据名字对应到相应的系列
-                  name: '周签到时长',
-                  data: this.signTime
-                }]
-              }
-          )
-          //console.log(this.chart_data)
-        })
-        .catch(err => {
-          throw err
-        })
-  },
-  methods: {
-    initCharts() {
-      this.chart = echarts.init(document.getElementById('main'));
-      this.setOptions();
-      window.addEventListener('resize',this.chartResize);
-    },chartResize(){
-      this.chart.resize();
-    },
-    setOptions() {
-      this.chart.setOption({
-        title: {
-          text: '签到时长排名',
-          textStyle: {
-            color: '#b03a5b',
-            fontSize: "18",
-          },
-          left: 'center',
-          top: '20'
-        },
-        color: ['#46afe4'],
-        tooltip: {
-          show: true
-        },
-        toolbox: {
-          show: true,
-          orient: 'horizontal',
-          feature: {
-            saveAsImage: {
-              show: true,
-              name: '签到时长排名'
-            }
-          }
-        },
-        xAxis: {
-          data: [],
-          axisLabel: {
-            fontSize: 14,
-            color: '#0282fd'
-          },
-          axisLine: {
-            lineStyle: {
-              color: '#90caf9'
-            }
-          },
-        },
-        yAxis: {
-          axisLabel: {
-            fontSize: 14,
-            color: '#0282fd'
-          },
-          axisLine: {
-            lineStyle: {
-              color: '#e7e7e7'
-            }
-          },
-        },
-        series: [{
-          name: '签到时长',
-          type: 'bar',
-          data: [],
-          label: {
-            show: true,
-            position: 'top'
-          },
-          itemStyle: {
-            normal: {
-              color: (params) => {
-                let colors = ['#28bf7e', '#ed7c2f', '#dfcb56', '#b6c2ff', '#e33e33']
-                return colors[params.dataIndex]
-              }
-            }
-          }
-        }]
-      })
-    }
-  },
+echarts.use([BarChart, GridComponent, TooltipComponent, TitleComponent, ToolboxComponent, CanvasRenderer])
+
+const props = defineProps({ senior: Boolean })
+const chartElement = ref(null)
+const items = ref([])
+const headers = [
+  { title: '学号', key: 'userId' },
+  { title: '姓名', key: 'userName', width: 100 },
+  { title: '部门', key: 'userDept', width: 100 },
+  { title: '地点', key: 'userLocation' },
+  { title: '总时长', key: 'totalTime' },
+  { title: '排名', key: 'index' }
+].map(header => ({ ...header, align: 'center', sortable: false }))
+
+const colors = ['#28bf7e', '#ed7c2f', '#dfcb56', '#b6c2ff', '#e33e33', '#46afe4']
+const axisLabel = { fontSize: 14, color: '#0282fd' }
+let chart
+
+function resizeChart() {
+  chart.resize()
 }
+
+onMounted(async () => {
+  chart = echarts.init(chartElement.value)
+  window.addEventListener('resize', resizeChart)
+  chart.setOption({
+    title: {
+      text: '签到时长排名',
+      textStyle: { color: '#b03a5b', fontSize: 18 },
+      left: 'center',
+      top: 20
+    },
+    color: ['#46afe4'],
+    tooltip: { show: true },
+    toolbox: {
+      show: true,
+      orient: 'horizontal',
+      feature: { saveAsImage: { show: true, name: '签到时长排名' } }
+    },
+    xAxis: {
+      type: 'category',
+      data: [],
+      axisLabel,
+      axisLine: { lineStyle: { color: '#90caf9' } }
+    },
+    yAxis: {
+      type: 'value',
+      axisLabel,
+      axisLine: { lineStyle: { color: '#e7e7e7' } }
+    },
+    series: [{
+      name: '周签到时长',
+      type: 'bar',
+      data: [],
+      label: { show: true, position: 'top' },
+      itemStyle: { color: params => colors[params.dataIndex % colors.length] }
+    }]
+  })
+
+  try {
+    const { data } = await http.get('/api/record/topFive' + (props.senior ? '?old-man=true' : ''))
+    if (chart.isDisposed()) return
+    if (data.code !== 0) return alert(data.msg)
+    items.value = data.data.map((row, index) => ({ ...row, index: index + 1 }))
+    chart.setOption({
+      xAxis: { data: items.value.map(row => row.userName) },
+      series: [{ data: items.value.map(row => row.totalTime) }]
+    })
+  } catch (error) {
+    if (!chart.isDisposed()) alert(error.message)
+  }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', resizeChart)
+  chart.dispose()
+})
 </script>
 
 <style>
