@@ -8,6 +8,8 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-05-11T12:00:00+08:00'))
   // 未声明的请求也不转发给开发代理，避免测试改动真实考勤。
   await page.route('**/api/**', route => route.abort())
+  await page.route('https://api.open-meteo.com/**', route =>
+    route.fulfill({ json: { current: { weather_code: 0 } } }))
 })
 
 function mock(page, path, data) {
@@ -48,7 +50,7 @@ test('手机签到、刷新、搜索、举报及签退', async ({ page }) => {
   await expect(nameCell.locator('.v-chip.text-success')).toHaveText('小周')
   await page.reload()
   await expect(button('签到')).toBeDisabled()
-  await page.getByLabel('Search').fill('小周')
+  await page.getByLabel('搜索成员').fill('小周')
   await button('举报').click()
   await expect(dialog).toContainText('小周')
   const report = page.waitForRequest('**/api/user/complaint')
@@ -62,15 +64,20 @@ test('手机签到、刷新、搜索、举报及签退', async ({ page }) => {
   await expect(page.getByLabel('学号')).toHaveValue(id)
 })
 
-test('周一 23:30 停止签到，周五同一时间仍开放', async ({ page }) => {
+test('本地时间不拦截打卡，显示后端返回的提示', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-05-11T23:30:00+08:00'))
+  await page.route('**/api/user/signIn', route =>
+    route.fulfill({ json: { code: -1, msg: '当前不在签到时段' } }))
   await page.goto('/')
-  await expect(page.getByLabel('学号')).toBeDisabled()
-  await page.clock.setFixedTime(new Date('2026-05-15T23:30:00+08:00'))
-  await expect(page.getByLabel('学号')).toBeEnabled()
+  await expect(page.getByRole('heading', { name: '打卡', exact: true })).toBeVisible()
+  await expect(page.getByText(/^(可打卡|未开放)$/)).toHaveCount(0)
+  await page.getByLabel('学号').fill(id)
+  await expect(page.getByRole('button', { name: '签退', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: '签到', exact: true }).click()
+  await expect(page.getByRole('dialog')).toContainText('当前不在签到时段')
 })
 
-test('切换深色主题后刷新仍保留，菜单可以切换两组排名', async ({ page }) => {
+test('排行榜随时间切换主题，菜单可切换新人和老人榜', async ({ page }) => {
   await mock(page, 'record/topFive', Array.from({ length: 6 }, (_, i) => ({
     ...student, userId: student.userId + i, userName: '新人' + (i + 1), totalTime: String(10 - i)
   })))
@@ -81,12 +88,11 @@ test('切换深色主题后刷新仍保留，菜单可以切换两组排名', as
   await expect(page.locator('#main canvas').first()).toBeVisible()
   const menu = page.getByRole('button', { name: '打开菜单' })
   await menu.click()
-  await page.getByText('Theme Dark').click()
+  await expect(page.getByText(/Theme Dark|Theme Light/)).toHaveCount(0)
+  await expect(page.getByRole('link', { name: /Open-Meteo/ })).toBeVisible()
+  await expect(page.locator('.v-application')).toHaveClass(/v-theme--light/)
+  await page.clock.setFixedTime(new Date('2026-05-11T19:00:00+08:00'))
   await expect(page.locator('.v-application')).toHaveClass(/v-theme--dark/)
-  await page.reload()
-  await expect(page.locator('.v-application')).toHaveClass(/v-theme--dark/)
-  await expect(table).toContainText('新人6')
-  await menu.click()
   await page.getByRole('link', { name: '老人' }).click()
   await expect(table).toContainText('小周')
   await expect(table).not.toContainText('新人6')
@@ -155,4 +161,67 @@ test('签到请求中断后可以重试，业务错误不会被当作签到成�
   await dialog.getByRole('button', { name: '确认' }).click()
   await expect(page.getByLabel('学号')).toHaveValue(id)
   await expect(sign).toBeEnabled()
+})
+
+test('打卡页随本地时间切换水彩背景，学号输入不受时段限制', async ({ page }) => {
+  await page.goto('/')
+  for (const [time, period] of [
+    ['04:59', 'night'], ['05:00', 'dawn'], ['06:00', 'dawn'],
+    ['10:00', 'noon'], ['17:00', 'sunset'], ['19:00', 'night'],
+    ['23:30', 'night']
+  ]) {
+    await page.clock.setFixedTime(new Date('2026-05-11T' + time + ':00+08:00'))
+    await expect(page.locator('time')).toHaveText(time)
+    await expect(page.locator('.sky')).toHaveClass('sky sky-' + period)
+    await expect(page.getByLabel('学号')).toBeEnabled()
+  }
+})
+
+test('深色偏好下白天仍显示浅色打卡页，学号错误可就地修正', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('themeDark', 'true'))
+  await page.goto('/')
+  await expect(page.locator('.attendance')).toHaveClass(/v-theme--light/)
+  const input = page.getByLabel('学号')
+  const sign = page.getByRole('button', { name: '签到', exact: true })
+  await sign.click()
+  await expect(input).toBeFocused()
+  await expect(input).toHaveAttribute('aria-invalid', 'true')
+  await input.fill('20 23')
+  await sign.click()
+  await expect(page.getByRole('alert')).toContainText('空格')
+  await input.fill(id)
+  await expect(input).toHaveAttribute('aria-invalid', 'false')
+  await page.clock.setFixedTime(new Date('2026-05-11T19:00:00+08:00'))
+  await expect(page.locator('.attendance')).toHaveClass(/v-theme--dark/)
+  await expect(input).toHaveValue(id)
+})
+
+test('花江天气与调试预览互不干扰，模拟时间不改变真实考勤', async ({ page }) => {
+  await page.route('https://api.open-meteo.com/**', route =>
+    route.fulfill({ json: { current: { weather_code: 61 } } }))
+  await page.goto('/')
+  await expect(page.locator('.weather.rain')).toBeVisible()
+  const panel = page.getByRole('complementary', { name: '画面调试' })
+  await expect(panel).toBeHidden()
+  await page.locator('time').click({ clickCount: 5 })
+  await panel.getByLabel('预览时间').fill('03:15')
+  await panel.getByLabel('天气效果').selectOption('snow')
+  await expect(page.locator('time')).toHaveText('03:15')
+  await expect(page.locator('.weather.snow')).toBeVisible()
+  await expect(page.getByLabel('学号')).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '预览中 · 调试' }).click()
+  await panel.getByText('恢复实时画面').click()
+  await expect(page.locator('time')).toHaveText('12:00')
+  await expect(page.locator('.weather.rain')).toBeVisible()
+})
+
+test('天气请求失败时仍能打卡和手动预览', async ({ page }) => {
+  await page.route('https://api.open-meteo.com/**', route => route.abort())
+  await page.goto('/')
+  await page.keyboard.press('Alt+Shift+D')
+  await expect(page.getByText(/天气暂不可用/)).toBeVisible()
+  await expect(page.getByLabel('学号')).toBeEnabled()
+  await page.getByLabel('天气效果').selectOption('fog')
+  await expect(page.locator('.weather.fog')).toBeVisible()
 })
