@@ -16,10 +16,7 @@ const routes = [{
     },
     {
         path: '/old-man-rank',
-        name: 'OldManRank',
-        meta: { requiresAuth: true },
-        component: () =>
-            import('../views/OldManRank.vue')
+        redirect: '/rank',
     },
     {
         path: '/record',
