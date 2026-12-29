@@ -1,5 +1,5 @@
 <template>
-  <div class="body">
+  <div class="appeal">
 
     <v-dialog v-model="dialogShow" :persistent="submit.loading" width="500">
 
@@ -11,7 +11,7 @@
       </v-card>
 
       <v-card v-else-if="submit.status">
-        <v-card-title class="text-h5 bg-light-green">提交成功</v-card-title>
+        <v-card-title class="text-h6 text-success">提交成功</v-card-title>
         <v-card-text>
           <p class="mb-0">{{ submit.result }}</p>
           <p class="mb-0"> 请保留申诉编号，方便联系管理员查询处理进度。 </p>
@@ -24,7 +24,7 @@
       </v-card>
 
       <v-card v-else>
-        <v-card-title class="text-h5 bg-red">提交失败</v-card-title>
+        <v-card-title class="text-h6 text-error">提交失败</v-card-title>
         <v-card-text>
           <p class="mt-5 mb-0">{{ submit.result }}</p>
         </v-card-text>
@@ -38,103 +38,89 @@
     </v-dialog>
 
 
-    <v-card max-width="1280" class="mx-auto">
-      <v-container fluid>
-        <!-- 页面标题 -->
-        <v-card-title class="text-h4 text-primary">
-          签到时长申诉申请
-        </v-card-title>
+    <section class="campus-panel">
+      <h1>签到时长申诉</h1>
+      <p v-if="appealedSignRecordId">关联签到记录编号：{{ appealedSignRecordId }}</p>
+      <p v-else>如因误举报需要申诉，请从「签到记录」中选择对应记录。仅需补加时长时，可直接填写下方表单。</p>
 
-        <v-divider></v-divider>
+      <v-form ref="formRef" @submit.prevent="submitAppeal">
+        <v-row class="mt-4">
+          <v-col cols="12" md="6">
+            <v-text-field v-model="form.appealUser.id" label="学号" :rules="requiredRule" variant="outlined" density="compact"></v-text-field>
+          </v-col>
 
-        <v-card-text class="text text-primary" v-if="appealedSignRecordId">
-          本次申诉对应的签到记录编号：{{ appealedSignRecordId }}
-        </v-card-text>
+          <v-col cols="12" md="6">
+            <v-text-field v-model="form.appealUser.name" label="姓名" :rules="requiredRule" variant="outlined"
+              density="compact"></v-text-field>
+          </v-col>
 
-        <v-card-text class="text-red" v-else>
-          如果你是被恶意举报了，请去签到记录界面找到被举报的对应记录点击申诉，而不是直接在这里申请补加！！！
-        </v-card-text>
+          <v-col cols="12">
+            <v-text-field v-model="form.appealUser.email" label="邮箱" :rules="emailRules" hint="请输入有效邮箱地址" variant="outlined"
+              density="compact"></v-text-field>
+          </v-col>
 
-        <!-- 申诉表单 -->
-        <v-form ref="formRef" @submit.prevent="submitAppeal">
-          <v-row class="mt-4">
-            <v-col cols="12" md="6">
-              <v-text-field v-model="form.appealUser.id" label="学号" :rules="requiredRule" variant="outlined" density="compact"></v-text-field>
-            </v-col>
+          <v-col cols="12" md="6">
+            <v-select v-model="form.appealUser.dept" :items="optionList.departments" @update:model-value="form.appealUser.learn = ''" label="选择部门"
+              :rules="requiredRule" variant="outlined" density="compact"></v-select>
+          </v-col>
 
-            <v-col cols="12" md="6">
-              <v-text-field v-model="form.appealUser.name" label="姓名" :rules="requiredRule" variant="outlined"
-                density="compact"></v-text-field>
-            </v-col>
+          <!-- 方向选择 -->
+          <v-col cols="12" md="6">
+            <v-select v-model="form.appealUser.learn" :items="optionList.learn[form.appealUser.dept]"
+              :disabled="!form.appealUser.dept" label="选择方向" :rules="requiredRule" variant="outlined" density="compact" hint="请根据部门选择方向"
+             ></v-select>
+          </v-col>
 
-            <v-col cols="12">
-              <v-text-field v-model="form.appealUser.email" label="邮箱" :rules="emailRules" hint="请输入有效邮箱地址" variant="outlined"
-                density="compact"></v-text-field>
-            </v-col>
+          <v-col cols="12">
+            <v-select v-model="form.appealUser.location" :items="optionList.classrooms"
+              label="选择你在哪个教室" :rules="requiredRule" variant="outlined" density="compact"></v-select>
+          </v-col>
 
-            <v-col cols="12" md="6">
-              <v-select v-model="form.appealUser.dept" :items="optionList.departments" @update:model-value="form.appealUser.learn = ''" label="选择部门"
-                :rules="requiredRule" variant="outlined" density="compact"></v-select>
-            </v-col>
+          <v-col cols="12">
+            <v-text-field v-model="form.requireAddTime" label="需要补加时长,以时（h）为单位" hint="填写一个数字即可。比如要加2.5h便填写2.5即可"
+              :rules="hourRules" variant="outlined" density="compact"></v-text-field>
+          </v-col>
 
-            <!-- 方向选择 -->
-            <v-col cols="12" md="6">
-              <v-select v-model="form.appealUser.learn" :items="optionList.learn[form.appealUser.dept]"
-                :disabled="!form.appealUser.dept" label="选择方向" :rules="requiredRule" variant="outlined" density="compact" hint="请根据部门选择方向"
-               ></v-select>
-            </v-col>
+          <v-col cols="12">
+            <v-textarea v-model="form.reason" label="补加详细原因描述" :rules="requiredRule" variant="outlined" rows="3" counter="300"
+              maxlength="300" hint="请详细说明为什么你需要补加此次时长"></v-textarea>
+          </v-col>
 
-            <v-col cols="12">
-              <v-select v-model="form.appealUser.location" :items="optionList.classrooms"
-                label="选择你在哪个教室" :rules="requiredRule" variant="outlined" density="compact"></v-select>
-            </v-col>
+          <v-col cols="12">
+            <!-- 文件上传组件 -->
+            <v-file-input v-model="files" label="点击上传证明材料（仅支持JPG/PNG图片）" multiple variant="outlined" show-size
+              :accept="allowedTypes" :rules="fileRules"></v-file-input>
 
-            <v-col cols="12">
-              <v-text-field v-model="form.requireAddTime" label="需要补加时长,以时（h）为单位" hint="填写一个数字即可。比如要加2.5h便填写2.5即可"
-                :rules="hourRules" variant="outlined" density="compact"></v-text-field>
-            </v-col>
+            <!-- 预览区域 -->
+            <v-row v-if="previews.length" class="mt-2">
+              <v-col v-for="(preview, index) in previews" :key="index" cols="6" sm="4" md="2">
+                <v-card class="preview-card">
+                  <v-img :src="preview" aspect-ratio="1" class="bg-grey-lighten-2">
+                    <template v-slot:placeholder>
+                      <v-row class="fill-height" justify="center" align="center">
+                        <v-progress-circular indeterminate color="grey-lighten-5" />
+                      </v-row>
+                    </template>
+                  </v-img>
 
-            <v-col cols="12">
-              <v-textarea v-model="form.reason" label="补加详细原因描述" :rules="requiredRule" variant="outlined" rows="3" counter="300"
-                maxlength="300" hint="请详细说明为什么你需要补加此次时长"></v-textarea>
-            </v-col>
-
-            <v-col cols="12">
-              <!-- 文件上传组件 -->
-              <v-file-input v-model="files" label="点击上传证明材料（仅支持JPG/PNG图片）" multiple variant="outlined" show-size
-                :accept="allowedTypes" :rules="fileRules"></v-file-input>
-
-              <!-- 预览区域 -->
-              <v-row v-if="previews.length" class="mt-2">
-                <v-col v-for="(preview, index) in previews" :key="index" cols="6" sm="4" md="2">
-                  <v-card class="preview-card">
-                    <v-img :src="preview" aspect-ratio="1" class="bg-grey-lighten-2">
-                      <template v-slot:placeholder>
-                        <v-row class="fill-height" justify="center" align="center">
-                          <v-progress-circular indeterminate color="grey-lighten-5" />
-                        </v-row>
-                      </template>
-                    </v-img>
-
-                    <v-btn icon size="small" position="absolute" location="top right" aria-label="移除图片" color="red" @click="removeFile(index)">
-                      <v-icon :icon="mdiClose" />
-                    </v-btn>
-                  </v-card>
-                </v-col>
-              </v-row>
-            </v-col>
+                  <v-btn icon size="small" position="absolute" location="top right" aria-label="移除图片" color="red" @click="removeFile(index)">
+                    <v-icon :icon="mdiClose" />
+                  </v-btn>
+                </v-card>
+              </v-col>
+            </v-row>
+          </v-col>
 
 
-            <v-col cols="12" class="text-right">
-              <v-btn type="submit" color="primary" :loading="submit.loading" size="large">
-                提交申诉
-              </v-btn>
-            </v-col>
-          </v-row>
-        </v-form>
+          <v-col cols="12" class="text-right">
+            <v-btn type="submit" :loading="submit.loading" size="large">
+              提交申诉
+            </v-btn>
+          </v-col>
+        </v-row>
+      </v-form>
 
-      </v-container>
-    </v-card>
+    </section>
   </div>
 </template>
 
@@ -232,18 +218,8 @@ async function submitAppeal(event) {
 </script>
 
 <style scoped>
-.v-card__title {
-  padding-bottom: 0.5rem;
-}
-
-.v-divider {
-  border-color: rgba(0, 0, 0, 0.1);
-}
-
-.body {
-  margin: 20px 0;
-}
-
+.appeal .campus-panel { max-width: 840px; }
+.appeal p { line-height: 1.8; overflow-wrap: anywhere; }
 .preview-card {
   position: relative;
   overflow: hidden;

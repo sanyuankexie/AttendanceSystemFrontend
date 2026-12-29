@@ -1,49 +1,42 @@
 <template>
-  <div>
-    <v-card max-width="1024" class="mx-auto">
-      <v-container fluid>
-        <v-card-title>截至今日，宁的所有的签到记录</v-card-title>
-        <v-card-subtitle>为了简约，时长低于0.05不展示</v-card-subtitle>
-        <v-row align="center" class="term">
-          <v-col class="d-flex">
-            <v-select v-model="term" :items="terms" :disabled="loading" @update:model-value="loadRecords" item-title="label" item-value="value" label="学期"></v-select>
-          </v-col>
-        </v-row>
-        <v-table fixed-header>
-          <template #default>
-            <thead>
-              <tr>
-                <th>学号</th>
-                <th>姓名</th>
-                <th>部门</th>
-                <th>地点</th>
-                <th>开始时间</th>
-                <th>结束时间</th>
-                <th>累计</th>
-                <th>状态</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in tableData" :key="item.id">
-                <td>{{item.userId}}</td>
-                <td>{{item.userName}}</td>
-                <td>{{item.userDept}}</td>
-                <td>{{item.userLocation}}</td>
-                <td>{{item.start}}</td>
-                <td>{{item.end}}</td>
-                <td>{{item.accumulatedTime}}</td>
-                <td>{{item.status}}</td>
-                <td>
-                  <v-btn v-if="item.canAppeal ?? (!term && item.status === '被迫下线')" size="small" @click="router.push({ name: 'Appeal', params: { id: item.id } })">申诉</v-btn>
-                </td>
-              </tr>
-            </tbody>
-          </template>
-        </v-table>
-      </v-container>
-    </v-card>
-  </div>
+  <section class="campus-panel">
+    <h1>签到记录</h1>
+    <p>时长低于 0.05 小时的记录不显示。</p>
+    <v-select v-model="term" class="term" :items="terms" :disabled="loading" @update:model-value="loadRecords"
+      item-title="label" item-value="value" label="学期" variant="outlined" density="compact" hide-details />
+    <v-table fixed-header>
+      <template #default>
+        <thead>
+          <tr>
+            <th>学号</th>
+            <th>姓名</th>
+            <th>部门</th>
+            <th>地点</th>
+            <th>开始时间</th>
+            <th>结束时间</th>
+            <th>累计</th>
+            <th>状态</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="item in tableData" :key="item.id">
+            <td>{{item.userId}}</td>
+            <td>{{item.userName}}</td>
+            <td>{{item.userDept}}</td>
+            <td>{{item.userLocation}}</td>
+            <td>{{item.start}}</td>
+            <td>{{item.end}}</td>
+            <td>{{item.accumulatedTime}}</td>
+            <td>{{item.status}}</td>
+            <td>
+              <v-btn v-if="item.canAppeal ?? (!term && item.status === '被迫下线')" size="small" @click="router.push({ name: 'Appeal', params: { id: item.id } })">申诉</v-btn>
+            </td>
+          </tr>
+        </tbody>
+      </template>
+    </v-table>
+  </section>
 </template>
 
 <script setup>
@@ -104,10 +97,5 @@ th,
 td {
   white-space: nowrap;
 }
-.term {
-  margin-left: 5px;
-  width: 300px;
-  height: 87px;
-  margin-top: -20px;
-}
+.term { max-width: 300px; margin: 20px 0; }
 </style>

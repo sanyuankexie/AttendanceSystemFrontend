@@ -1,33 +1,20 @@
 <template>
-  <div>
-    <div class="charts container">
-      <div id="main" ref="chartElement" style="width: 100%;height:400px;"></div>
-    </div>
-    <v-container>
-      <v-row>
-        <v-col cols="12">
-          <v-data-table
-              :headers="headers"
-              :items="items"
-              item-value="userId"
-              hide-default-footer
-              :mobile="false"
-          ></v-data-table>
-        </v-col>
-      </v-row>
-    </v-container>
-  </div>
+  <section class="campus-panel">
+    <h1>{{ senior ? '老人' : '新人' }}签到时长排行</h1>
+    <div id="main" ref="chartElement"></div>
+    <v-data-table :headers="headers" :items="items" item-value="userId" hide-default-footer :mobile="false" />
+  </section>
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as echarts from 'echarts/core'
 import { BarChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent, TitleComponent, ToolboxComponent } from 'echarts/components'
+import { GridComponent, TooltipComponent, ToolboxComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import http from '@/http'
 
-echarts.use([BarChart, GridComponent, TooltipComponent, TitleComponent, ToolboxComponent, CanvasRenderer])
+echarts.use([BarChart, GridComponent, TooltipComponent, ToolboxComponent, CanvasRenderer])
 
 const props = defineProps({ senior: Boolean })
 const chartElement = ref(null)
@@ -41,9 +28,26 @@ const headers = [
   { title: '排名', key: 'index' }
 ].map(header => ({ ...header, align: 'center', sortable: false }))
 
-const colors = ['#28bf7e', '#ed7c2f', '#dfcb56', '#b6c2ff', '#e33e33', '#46afe4']
-const axisLabel = { fontSize: 14, color: '#0282fd' }
+const { period } = inject('campusClock')
 let chart
+
+function styleChart() {
+  const style = getComputedStyle(chartElement.value)
+  const ink = style.color
+  const accent = style.getPropertyValue('--accent').trim()
+  const axisLabel = { fontSize: 12, color: ink }
+  chart.setOption({
+    toolbox: { iconStyle: { borderColor: ink } },
+    xAxis: { axisLabel, axisLine: { lineStyle: { color: ink, opacity: .25 } } },
+    yAxis: { axisLabel, splitLine: { lineStyle: { color: ink, opacity: .12 } } },
+    series: [{
+      label: { color: ink },
+      itemStyle: { color: accent, borderRadius: [8, 8, 0, 0] }
+    }]
+  })
+}
+
+watch(period, styleChart, { flush: 'post' })
 
 function resizeChart() {
   chart.resize()
@@ -53,38 +57,25 @@ onMounted(async () => {
   chart = echarts.init(chartElement.value)
   window.addEventListener('resize', resizeChart)
   chart.setOption({
-    title: {
-      text: '签到时长排名',
-      textStyle: { color: '#b03a5b', fontSize: 18 },
-      left: 'center',
-      top: 20
-    },
-    color: ['#46afe4'],
+    grid: { left: 40, right: 16, top: 56, bottom: 50 },
     tooltip: { show: true },
     toolbox: {
       show: true,
       orient: 'horizontal',
       feature: { saveAsImage: { show: true, name: '签到时长排名' } }
     },
-    xAxis: {
-      type: 'category',
-      data: [],
-      axisLabel,
-      axisLine: { lineStyle: { color: '#90caf9' } }
-    },
-    yAxis: {
-      type: 'value',
-      axisLabel,
-      axisLine: { lineStyle: { color: '#e7e7e7' } }
-    },
+    xAxis: { type: 'category', data: [] },
+    yAxis: { type: 'value' },
     series: [{
       name: '周签到时长',
       type: 'bar',
       data: [],
       label: { show: true, position: 'top' },
-      itemStyle: { color: params => colors[params.dataIndex % colors.length] }
+      barMaxWidth: 56
     }]
   })
+
+  styleChart()
 
   try {
     const { data } = await http.get('/api/record/topFive' + (props.senior ? '?old-man=true' : ''))
@@ -106,14 +97,6 @@ onBeforeUnmount(() => {
 })
 </script>
 
-<style>
-.charts {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  display: -webkit-flex;
-  justify-content: center;
-  align-items: center;
-  margin-bottom: -60px;
-}
+<style scoped>
+#main { width: 100%; height: clamp(260px, 38vh, 400px); }
 </style>
