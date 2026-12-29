@@ -1,0 +1,15 @@
+.git
+node_modules
+dist
+tests
+test-results
+playwright-report
+playwright-artifacts-*
+playwright_chromiumdev_profile-*
+.transfer-*
+*.bundle
+concepts
+.github
+.vscode
+.idea
+*.log
