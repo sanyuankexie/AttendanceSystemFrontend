@@ -1,12 +1,36 @@
 import { reactive } from 'vue'
 
+function readItem(key) {
+    try {
+        return localStorage.getItem(key)
+    } catch {
+        return null
+    }
+}
+
+function writeItem(key, value) {
+    try {
+        localStorage.setItem(key, String(value))
+    } catch {
+        // Ignore storage errors in restricted browser contexts.
+    }
+}
+
+function deleteItem(key) {
+    try {
+        localStorage.removeItem(key)
+    } catch {
+        // Ignore storage errors in restricted browser contexts.
+    }
+}
+
 const store = {
     state: reactive({
         student: {
-            id: localStorage.getItem('id') || '',
-            name: localStorage.getItem('name') || '',
-            isLogin: localStorage.getItem('isLogin') === 'true',
-            logined: Boolean(localStorage.getItem('id'))
+            id: readItem('id') || '',
+            name: readItem('name') || '',
+            isLogin: readItem('isLogin') === 'true',
+            logined: Boolean(readItem('id'))
         },
     }),
     setLogin(val) {
@@ -15,17 +39,17 @@ const store = {
         this.state.student.isLogin = true
         this.state.student.logined = true
 
-        localStorage.setItem('id', val.id)
-        localStorage.setItem('name', val.name)
-        localStorage.setItem('isLogin', 'true')
+        writeItem('id', val.id)
+        writeItem('name', val.name)
+        writeItem('isLogin', 'true')
     },
     setLogOut() {
         // 签退后保留学号，仍可查询个人记录。
         this.state.student.name = ''
         this.state.student.isLogin = false
 
-        localStorage.removeItem('name')
-        localStorage.setItem('isLogin', 'false')
+        deleteItem('name')
+        writeItem('isLogin', 'false')
     },
 }
 

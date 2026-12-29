@@ -13,11 +13,20 @@
       <dt>问题反馈</dt>
       <dd>如遇系统故障，请联系技术副主席。</dd>
     </dl>
+    <footer class="about-footer">
+      <div class="credits">
+        <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">天气数据来自 Open-Meteo</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://pokeapi.co/" target="_blank" rel="noreferrer">宝可梦图鉴来自 PokéAPI</a>
+      </div>
+      <span class="version" data-testid="app-version">VERSION v{{ appVersion }}</span>
+    </footer>
   </article>
 </template>
 
 <script setup>
 import store from '@/store/store'
+import { version as appVersion } from '../../package.json'
 
 const student = store.state.student
 </script>
@@ -26,4 +35,33 @@ const student = store.state.student
 .rules { max-width: 800px; line-height: 1.8; }
 dt { margin: 20px 0 6px; font-weight: 700; color: var(--accent); }
 dd + dd { margin-top: 8px; }
+.about-footer {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-size: 12.5px;
+  color: color-mix(in srgb, var(--ink) 68%, transparent);
+}
+.credits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.credits a {
+  color: var(--accent);
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+.credits a:hover { text-decoration: underline; }
+.version {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+  opacity: .8;
+}
 </style>

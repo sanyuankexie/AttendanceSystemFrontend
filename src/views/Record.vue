@@ -30,7 +30,14 @@
             <td>{{item.accumulatedTime}}</td>
             <td>{{item.status}}</td>
             <td>
-              <v-btn v-if="item.canAppeal ?? (!term && item.status === '被迫下线')" size="small" @click="router.push({ name: 'Appeal', params: { id: item.id } })">申诉</v-btn>
+              <button
+                v-if="item.canAppeal ?? (!term && item.status === '被迫下线')"
+                type="button"
+                class="appeal-btn"
+                @click="router.push({ name: 'Appeal', params: { id: item.id } })"
+              >
+                申诉
+              </button>
             </td>
           </tr>
         </tbody>
@@ -45,8 +52,16 @@ import { useRouter } from 'vue-router'
 import http from '@/http'
 import store from '@/store/store'
 
+function readStoredId() {
+  try {
+    return localStorage.getItem('id')
+  } catch {
+    return null
+  }
+}
+
 const router = useRouter()
-const userId = store.state.student.id || localStorage.getItem('id')
+const userId = store.state.student.id || readStoredId()
 const tableData = ref([])
 const term = ref('')
 const terms = ref([{ label: '当前学期', value: '' }])
@@ -98,4 +113,24 @@ td {
   white-space: nowrap;
 }
 .term { max-width: 300px; margin: 20px 0; }
+.appeal-btn {
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color .18s ease, color .18s ease;
+}
+.appeal-btn:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.appeal-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 </style>

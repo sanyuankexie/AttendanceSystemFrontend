@@ -1,10 +1,8 @@
 <template>
   <v-sheet class="attendance" :class="period" :theme="period === 'night' ? 'dark' : 'light'">
     <WeatherLayer :weather="previewWeather || currentWeather" />
-    <ScenePreview ref="panel" v-model:time="previewTime" v-model:weather="previewWeather" :real-time="realTime">
-      <small>{{ weatherStatus }}</small>
-    </ScenePreview>
     <div class="sky" :class="'sky-' + period">
+      <FestivalLayer :festival="activeFestival" />
       <time :datetime="clock" @click="tapClock">{{ clock }}</time>
       <p>{{ dateLabel }}</p>
     </div>
@@ -34,70 +32,10 @@
           :disabled="inputIdDisabled" @click="sign('signOut')">签退</button>
       </div>
       <p v-if="idError" id="id-error" role="alert">{{ idError }}</p>
-      <v-dialog v-model="signUpDialog.show" width="500">
-        <v-card class="feedback campus" :class="period" v-if="signUpDialog.loading">
-          <v-card-text>
-            正在提交，请稍候
-            <v-progress-linear indeterminate class="mb-0"></v-progress-linear>
-          </v-card-text>
-        </v-card>
-        <v-card class="feedback campus" :class="period" v-else-if="signUpDialog.success">
-          <v-card-title class="feedback-title">签到成功</v-card-title>
-          <v-card-text>
-            <p class="mt-5 mb-0">学号：{{ signUpDialog.msg.id }}</p>
-            <p class="mb-0">姓名：{{ signUpDialog.msg.name }}</p>
-            <p class="mb-0">签到开始时间：{{ signUpDialog.msg.currentTime }}</p>
-            <p class="mb-0">本周签到总时长：{{ signUpDialog.msg.allTime }}</p>
-          </v-card-text>
-          <v-divider></v-divider>
-          <v-card-actions>
-            <v-spacer></v-spacer>
-            <v-btn variant="text" @click="signUpDialog.show = false">确认</v-btn>
-          </v-card-actions>
-        </v-card>
-        <v-card class="feedback campus" :class="period" v-else>
-          <v-card-title class="feedback-title text-error">签到失败</v-card-title>
-          <v-card-text>
-            <p class="mb-0 mt-5">{{ signUpDialog.msg.err }}</p>
-          </v-card-text>
-          <v-card-actions>
-            <v-spacer></v-spacer>
-            <v-btn variant="text" @click="signUpDialog.show = false">确认</v-btn>
-          </v-card-actions>
-        </v-card>
-      </v-dialog>
-      <v-dialog v-model="signOutDialog.show" width="500">
-        <v-card class="feedback campus" :class="period" v-if="signOutDialog.loading">
-          <v-card-text>
-            正在提交，请稍候
-            <v-progress-linear indeterminate class="mb-0"></v-progress-linear>
-          </v-card-text>
-        </v-card>
-        <v-card class="feedback campus" :class="period" v-else-if="signOutDialog.success">
-          <v-card-title class="feedback-title">签退成功</v-card-title>
-          <v-card-text>
-            <p class="mt-5 mb-0">学号：{{ signOutDialog.msg.id }}</p>
-            <p class="mb-0">姓名：{{ signOutDialog.msg.name }}</p>
-            <p class="mb-0">本次签到时长：{{ signOutDialog.msg.accumulatedTime }}h</p>
-            <p class="mb-0">签到总时长：{{ signOutDialog.msg.totalTime }}h</p>
-          </v-card-text>
-          <v-divider></v-divider>
-          <v-card-actions>
-            <v-spacer></v-spacer>
-            <v-btn variant="text" @click="signOutDialog.show = false">确认</v-btn>
-          </v-card-actions>
-        </v-card>
-        <v-card class="feedback campus" :class="period" v-else>
-          <v-card-title class="feedback-title text-error">签退失败</v-card-title>
-          <v-card-text>
-            <p class="mt-5 mb-0">{{ signOutDialog.msg.err }}</p>
-          </v-card-text>
-          <v-divider></v-divider>
-          <v-card-actions>
-            <v-spacer></v-spacer>
-            <v-btn variant="text" @click="signOutDialog.show = false">确认</v-btn>
-          </v-card-actions>
-        </v-card>
+      <v-dialog v-model="dialog.show" width="500">
+        <AttendancePostcard :record="dialog.msg" :outgoing="dialog.outgoing"
+          :loading="dialog.loading" :failed="!dialog.success" :preview-pokemon="previewPokemon"
+          @highlight="celebratePartner" @close="dialog.show = false" />
       </v-dialog>
     </section>
 
@@ -114,7 +52,7 @@
           <v-chip color="success">{{ item.userName }}</v-chip>
         </template>
         <template v-slot:[`item.actions`]="{item}">
-          <v-btn size="small" @click.stop="handleReport(item)">举报</v-btn>
+          <button type="button" class="report-btn" @click.stop="handleReport(item)">举报</button>
         </template>
       </v-data-table>
       <v-dialog v-model="reportDialog.show" width="500">
@@ -130,7 +68,7 @@
           <v-divider></v-divider>
           <v-card-actions>
             <v-spacer></v-spacer>
-            <v-btn color="grey" variant="text" @click="reportDialog.show = false">取消</v-btn>
+            <v-btn class="cancel-btn" variant="text" @click="reportDialog.show = false">取消</v-btn>
             <v-btn variant="text" @click="confirmReport">确认</v-btn>
           </v-card-actions>
         </v-card>
@@ -145,16 +83,23 @@ import { mdiCardAccountDetailsOutline, mdiCheckCircle, mdiMagnify } from '@mdi/j
 import store from '@/store/store.js'
 import http from '@/http'
 import WeatherLayer from './WeatherLayer.vue'
-import ScenePreview from './ScenePreview.vue'
-import { useWeather } from './weather.js'
+import FestivalLayer from './FestivalLayer.vue'
+import AttendancePostcard from './AttendancePostcard.vue'
+import { claimCelebration, crossedWeeklyGoal } from './celebrations.js'
 
 const shareState = store.state
 const inputId = ref(shareState.student.id)
 const inputField = ref()
-const week = ref(localStorage.getItem('week'))
+function readWeek() {
+  try {
+    return localStorage.getItem('week')
+  } catch {
+    return null
+  }
+}
+const week = ref(readWeek())
 const idError = ref('')
-const signUpDialog = reactive({ show: false, loading: false, success: false, msg: {} })
-const signOutDialog = reactive({ show: false, loading: false, success: false, msg: {} })
+const dialog = reactive({ show: false, outgoing: false, loading: false, success: false, msg: {} })
 const reportDialog = reactive({ show: false, msg: {} })
 const inRoomList = reactive({
   search: '',
@@ -168,10 +113,21 @@ const inRoomList = reactive({
   items: []
 })
 
-const { now, realTime, clock, period, previewTime } = inject('campusClock')
-const { currentWeather, weatherStatus } = useWeather()
-const panel = ref()
-const previewWeather = ref('')
+const {
+  now,
+  clock,
+  period,
+  previewWeather,
+  currentWeather,
+  activeFestival,
+  previewPokemon,
+  togglePreview,
+  fireConfetti
+} = inject('campusClock')
+
+function celebratePartner(kind) {
+  if (claimCelebration(dialog.msg.id, 'partner')) fireConfetti(kind)
+}
 
 let taps = 0
 let tapStart = 0
@@ -183,13 +139,13 @@ function tapClock() {
   }
   if (++taps === 5) {
     taps = 0
-    panel.value.toggle()
+    togglePreview()
   }
 }
 const dateFormat = new Intl.DateTimeFormat('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })
 const dateLabel = computed(() => dateFormat.format(now.value).replace('星期', '　星期'))
 const late = computed(() => [5, 6].includes(now.value.getDay()))
-const inputIdDisabled = computed(() => signUpDialog.loading || signOutDialog.loading)
+const inputIdDisabled = computed(() => dialog.loading)
 const signUpDisabled = computed(() => inputIdDisabled.value || shareState.student.isLogin)
 
 let listRequest
@@ -217,22 +173,26 @@ onMounted(() => {
 })
 onUnmounted(() => {
   window.removeEventListener('focus', refreshRoster)
-  previewTime.value = ''
   listRequest?.abort()
 })
 
 async function sign(action) {
   const incoming = action === 'signIn'
   if (inputIdDisabled.value || (incoming && signUpDisabled.value)) return
-  idError.value = !inputId.value ? '请输入学号' : /\s/.test(inputId.value) ? '学号不能包含空格' : ''
+  idError.value = !inputId.value
+    ? '请输入学号'
+    : /\s/.test(inputId.value)
+      ? '学号不能包含空格'
+      : !/^\d+$/.test(inputId.value)
+        ? '学号必须为纯数字'
+        : ''
   if (idError.value) {
     inputField.value?.focus()
     return
   }
   listRequest?.abort()
-  const dialog = incoming ? signUpDialog : signOutDialog
   const userId = inputId.value
-  Object.assign(dialog, { show: true, loading: true, success: false, msg: {} })
+  Object.assign(dialog, { show: true, outgoing: !incoming, loading: true, success: false, msg: {} })
   try {
     const path = '/api/user/' + action
     const { data } = await http.post(path, { userId }, { timeout: 5000 })
@@ -243,21 +203,33 @@ async function sign(action) {
     }
     const result = data.data
     dialog.success = true
-    dialog.msg = { id: userId, name: result.userName }
+    dialog.msg = { id: userId, name: result.userName, totalTime: result.totalTime }
     if (incoming) {
       dialog.msg.currentTime = new Date().toLocaleString('sv-SE')
-      dialog.msg.allTime = result.totalTime
       store.setLogin({ id: userId, name: result.userName })
       week.value = result.week
-      localStorage.setItem('week', result.week)
+      try {
+        localStorage.setItem('week', result.week)
+      } catch {
+        // Ignore storage errors in restricted browser contexts.
+      }
     } else {
       dialog.msg.accumulatedTime = result.accumulatedTime
-      dialog.msg.totalTime = result.totalTime
+      const accumulated = Number(result.accumulatedTime)
+      const milestones = []
+      if (crossedWeeklyGoal(result.totalTime, accumulated) && claimCelebration(userId, 'weekly')) {
+        milestones.push('本周已达成 18 小时目标！')
+        fireConfetti('milestone')
+      }
+      if (Number.isFinite(accumulated) && accumulated >= 3) milestones.push('单次专注满 3 小时！')
+      dialog.msg.milestones = milestones
       store.setLogOut()
     }
     if (inputField.value && shareState.student.isLogin) getList()
   } catch (error) {
-    dialog.msg.err = error.code === 'ECONNABORTED' ? '超时错误' : '无法连接签到服务，请稍后重试'
+    dialog.msg.err = error.code === 'ECONNABORTED'
+      ? '超时错误'
+      : error.response?.data?.msg || '无法连接签到服务，请稍后重试'
   } finally {
     dialog.loading = false
   }
@@ -300,7 +272,8 @@ async function confirmReport() {
   padding: 10px;
 }
 .feedback-title { color: var(--accent); font-weight: 600; }
-.feedback .v-btn { color: var(--accent); }
+.feedback .v-btn { color: var(--accent); border-radius: 999px; }
+.feedback .cancel-btn { color: color-mix(in srgb, var(--ink) 68%, transparent); }
 .attendance::before {
   content: '';
   position: absolute;
@@ -311,6 +284,7 @@ async function confirmReport() {
   mask-image: linear-gradient(to bottom, #fff 62%, transparent);
 }
 .sky {
+  position: relative;
   height: clamp(306px, 40svh, 480px);
   display: grid;
   justify-items: center;
@@ -404,6 +378,27 @@ h2 span { margin-left: 6px; font-weight: 500; }
 .search { width: 210px; height: 40px; border-radius: 20px; }
 .roster :deep(.v-table) { background: transparent; color: inherit; }
 .roster :deep(.v-data-table-footer) { padding-inline: 0; }
+.report-btn {
+  padding: 5px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: rgb(var(--glass) / .56);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease;
+}
+.report-btn:hover {
+  border-color: rgb(var(--v-theme-error));
+  background: color-mix(in srgb, rgb(var(--v-theme-error)) 12%, transparent);
+  color: rgb(var(--v-theme-error));
+}
+.report-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 @media (max-width: 740px) {
   .attendance { padding-inline: 16px; }
